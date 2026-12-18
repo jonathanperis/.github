@@ -59,6 +59,9 @@ class LicenseAuditTests(unittest.TestCase):
         sibling = lic_audit.findings_for({**base, "paths": ["public/fonts/fredoka-latin.woff2", "public/fonts/OFL-Fredoka.txt"]})
         self.assertEqual([], sibling)
 
+        suffix_ofl = lic_audit.findings_for({**base, "paths": ["infra/render/fonts/LilitaOne-Regular.ttf", "infra/render/fonts/LilitaOne-OFL.txt"]})
+        self.assertEqual([], suffix_ofl)
+
         via_notice = lic_audit.findings_for({**base, "paths": ["public/fonts/fredoka-latin.woff2"], "third_party_notices": "Fredoka under SIL Open Font License 1.1"})
         self.assertEqual([], via_notice)
 
