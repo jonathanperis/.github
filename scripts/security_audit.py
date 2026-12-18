@@ -134,6 +134,11 @@ def findings_for(snapshot, now):
             finding("warn", "archived-secrets", "Archived repository retains Actions secret entries")
         return findings
 
+    if {"private", "fork", "license_spdx"}.issubset(snapshot):
+        if not snapshot["private"] and not snapshot["fork"]:
+            require(bool(snapshot["license_spdx"]), "public-repo-license",
+                    "Public non-fork repository must include a root LICENSE file")
+
     if "pull_requests_enabled" in snapshot:
         if snapshot["pull_requests_enabled"] is None:
             finding("unknown", "pull-request-feature", "Pull request availability was not returned")
@@ -284,6 +289,10 @@ def findings_for(snapshot, now):
 def collect(repository):
     base = f"repos/{repository['full_name']}"
     snapshot = {"repo": repository["full_name"], "archived": repository["archived"], "unavailable": {}}
+    if "private" in repository and "fork" in repository:
+        snapshot["private"] = repository["private"]
+        snapshot["fork"] = repository["fork"]
+        snapshot["license_spdx"] = (repository.get("license") or {}).get("spdx_id")
 
     def read(control, suffix="", *, projection=None, absent=None, paginate=False):
         try:

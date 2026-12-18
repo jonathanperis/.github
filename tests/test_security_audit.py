@@ -141,6 +141,21 @@ class SecurityAuditTests(unittest.TestCase):
             self.assertNotIn("private details", str(failure.exception))
             self.assertTrue(all(call.kwargs.get("capture_output") for call in run.call_args_list))
 
+    def test_public_non_fork_repo_license_check_is_opt_in_and_accurate(self):
+        now = datetime.now(timezone.utc)
+        for private, fork, spdx, expect_fail in (
+            (False, False, None, True),
+            (False, False, "MIT", False),
+            (False, False, "NOASSERTION", False),
+            (False, True, None, False),
+            (True, False, None, False),
+        ):
+            with self.subTest(private=private, fork=fork, spdx=spdx):
+                snapshot = {"repo": "jonathanperis/example", "archived": False,
+                            "private": private, "fork": fork, "license_spdx": spdx}
+                controls = {item["control"] for item in audit.findings_for(snapshot, now)}
+                self.assertEqual(expect_fail, "public-repo-license" in controls)
+
 
 if __name__ == "__main__":
     unittest.main()

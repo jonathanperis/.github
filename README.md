@@ -23,4 +23,4 @@ This repository provides shared configuration and community health files for all
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT — see [LICENSE](LICENSE). `CODE_OF_CONDUCT.md` is adapted from Contributor Covenant 2.1 (CC BY 4.0; attribution preserved in the file).
