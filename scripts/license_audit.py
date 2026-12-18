@@ -51,7 +51,7 @@ def _is_ignored(rel_path):
 
 def _is_license_filename(name):
     upper = name.upper()
-    return upper.startswith("OFL") or upper.startswith("LICENSE") or upper.startswith("LICENCE")
+    return "OFL" in upper or "LICENSE" in upper or "LICENCE" in upper
 
 
 def findings_for(snapshot):
