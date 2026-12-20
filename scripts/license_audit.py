@@ -63,15 +63,14 @@ def findings_for(snapshot):
         findings.append({"level": level, "control": control, "detail": detail})
 
     for control, status in snapshot.get("unavailable", {}).items():
+        if snapshot.get("fork") and (control == "tree" or control.startswith("package-json:")):
+            continue
         finding("unknown", control, f"API unavailable: HTTP {status}")
 
     if snapshot.get("archived"):
         return findings
 
-    if snapshot.get("fork"):
-        return findings
-
-    if not snapshot.get("private"):
+    if not snapshot.get("private") and not snapshot.get("fork"):
         if repo_name not in ALLOWLIST_NO_LICENSE and not snapshot.get("has_root_license"):
             finding("fail", "public-repo-license", "Public non-fork repository is missing a root LICENSE file")
 
@@ -79,7 +78,7 @@ def findings_for(snapshot):
         if snapshot["pages_public"] is True and repo_name not in ALLOWED_PRIVATE_PUBLIC_PAGES:
             finding("fail", "private-public-pages", "Private repository exposes public GitHub Pages without allowlist entry")
 
-    paths = snapshot.get("paths")
+    paths = None if snapshot.get("fork") else snapshot.get("paths")
     if paths is not None:
         by_dir = {}
         for rel in paths:
@@ -102,7 +101,7 @@ def findings_for(snapshot):
             loc = parent or "."
             finding("fail", "font-license-coverage", f"Fonts in {loc} lack sibling OFL/LICENSE file or THIRD_PARTY_NOTICES.md coverage: {', '.join(sorted(fonts))}")
 
-    package_licenses = snapshot.get("package_licenses")
+    package_licenses = None if snapshot.get("fork") else snapshot.get("package_licenses")
     if package_licenses is not None:
         for pkg_path, lic in sorted(package_licenses.items()):
             if not isinstance(lic, str) or not lic.strip():
@@ -182,6 +181,8 @@ def collect_remote_repo(repository):
                 snapshot["pages_public"] = False
             else:
                 snapshot["unavailable"]["private-public-pages"] = error.status
+    if repository["fork"]:
+        return snapshot
     branch = repository.get("default_branch", "main")
     try:
         tree = api(f"{base}/git/trees/{branch}?recursive=1")

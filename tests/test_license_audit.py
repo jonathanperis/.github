@@ -85,8 +85,35 @@ class LicenseAuditTests(unittest.TestCase):
             "has_root_license": False,
             "paths": ["fonts/upstream.woff2"],
             "package_licenses": {"levenshtein/typescript/package.json": None},
+            "unavailable": {"tree": "403", "package-json:package.json": "error"},
         }
         self.assertEqual([], lic_audit.findings_for(fork))
+
+        private_fork_pages = {
+            **fork,
+            "private": True,
+            "pages_public": True,
+            "unavailable": {"tree": "403", "private-public-pages": "403"},
+        }
+        controls = {f["control"] for f in lic_audit.findings_for(private_fork_pages)}
+        self.assertEqual({"private-public-pages"}, controls)
+
+        repo = {"full_name": "jonathanperis/languages", "archived": False, "private": False, "fork": True, "license": None, "default_branch": "main"}
+        with patch.object(lic_audit, "api", side_effect=AssertionError("api should not be called for public forks")):
+            snap = lic_audit.collect_remote_repo(repo)
+        self.assertEqual([], lic_audit.findings_for(snap))
+
+        private_repo = {**repo, "private": True}
+        calls = []
+
+        def fake_pages(path, **_):
+            calls.append(path)
+            return {"public": True}
+
+        with patch.object(lic_audit, "api", side_effect=fake_pages):
+            snap = lic_audit.collect_remote_repo(private_repo)
+        self.assertEqual(["repos/jonathanperis/languages/pages"], calls)
+        self.assertEqual(["private-public-pages"], [f["control"] for f in lic_audit.findings_for(snap)])
 
     def test_collect_local_repo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
