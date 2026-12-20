@@ -68,7 +68,10 @@ def findings_for(snapshot):
     if snapshot.get("archived"):
         return findings
 
-    if not snapshot.get("private") and not snapshot.get("fork"):
+    if snapshot.get("fork"):
+        return findings
+
+    if not snapshot.get("private"):
         if repo_name not in ALLOWLIST_NO_LICENSE and not snapshot.get("has_root_license"):
             finding("fail", "public-repo-license", "Public non-fork repository is missing a root LICENSE file")
 
