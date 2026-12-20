@@ -76,6 +76,18 @@ class LicenseAuditTests(unittest.TestCase):
         good = lic_audit.findings_for({**base, "package_licenses": {"package.json": "MIT", "docs/package.json": "UNLICENSED"}})
         self.assertEqual([], good)
 
+    def test_forks_skip_internal_font_and_package_json_checks(self):
+        fork = {
+            "repo": "jonathanperis/languages",
+            "archived": False,
+            "private": False,
+            "fork": True,
+            "has_root_license": False,
+            "paths": ["fonts/upstream.woff2"],
+            "package_licenses": {"levenshtein/typescript/package.json": None},
+        }
+        self.assertEqual([], lic_audit.findings_for(fork))
+
     def test_collect_local_repo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "sample"
