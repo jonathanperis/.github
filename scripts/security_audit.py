@@ -60,7 +60,7 @@ ALLOWED_ACTIONS = {
     "jonathanperis.github.io": {"oven-sh/setup-bun@*"},
     "solar-system-simulator": {"mymindstorm/setup-emsdk@*"},
     "speedy-bird-lynx": {"gradle/actions@*", "gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb",
-                         "oven-sh/setup-bun@*", "ruby/setup-ruby@a0102e0972be65f351c307e2d64b9d6314a57c8073",
+                         "oven-sh/setup-bun@*", "ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073",
                          "softprops/action-gh-release@*",
                          "jonathanperis/.github/.github/workflows/pages-docs-deploy.yml@*"},
     "super-mango-editor": {"emscripten-core/setup-emsdk@*", "msys2/setup-msys2@*", "mymindstorm/setup-emsdk@*",
