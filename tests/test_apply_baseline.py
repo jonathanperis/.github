@@ -32,7 +32,7 @@ class ApplyBaselineTests(unittest.TestCase):
         types = {r["type"] for r in rs["rules"]}
         self.assertEqual({"deletion", "non_fast_forward", "required_linear_history"}, types)
         ops = ab.plan_operations("jonathanperis/book", "private-editorial",
-                                 allowed_actions=["oven-sh/setup-bun@*"], has_pages=True, private_quota_deferred=True)
+                                 allowed_actions=["oven-sh/setup-bun@*"], has_pages=True)
         paths = [p for _, p, _ in ops]
         self.assertNotIn("repos/jonathanperis/book/private-vulnerability-reporting", paths)
         self.assertIn("repos/jonathanperis/book/actions/permissions", paths)
@@ -72,9 +72,11 @@ class ApplyBaselineTests(unittest.TestCase):
                        {"name": "main", "type": "branch"}), calls)
 
         with self.assertRaises(ValueError):
-            ab.build_branch_ruleset("private-app", enforce_private_actions=True)
-        rs = ab.build_branch_ruleset("private-app", required_checks=ab.parse_checks(["checks"]), enforce_private_actions=True)
-        self.assertIn("required_status_checks", {r["type"] for r in rs["rules"]})
+            ab.build_branch_ruleset("private-app")
+        rs = ab.build_branch_ruleset("private-app", required_checks=ab.parse_checks(["audit"]))
+        types = {r["type"] for r in rs["rules"]}
+        self.assertIn("pull_request", types)
+        self.assertIn("required_status_checks", types)
 
 
 if __name__ == "__main__":
