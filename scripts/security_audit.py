@@ -13,13 +13,27 @@ from urllib.parse import quote
 REQUIRED_LANGUAGES = {
     ".github": {"actions", "python"},
     "blazor-mudblazor-starter": {"actions", "csharp", "javascript-typescript"},
+    "cold-crank": {"actions", "csharp", "python"},
     "cpnucleo": {"actions", "csharp", "javascript-typescript"},
+    "csharpc": {"actions", "csharp"},
+    "fletch": {"actions", "c-cpp", "javascript-typescript"},
+    "itaverso": {"actions", "javascript-typescript", "rust"},
     "jonathanperis": {"actions"},
     "jonathanperis.github.io": {"actions", "javascript-typescript"},
     "solar-system-simulator": {"actions", "c-cpp", "javascript-typescript"},
     "speedy-bird-lynx": {"actions", "javascript-typescript"},
     "super-mango-editor": {"actions", "c-cpp"},
+    "super-mango-whimsy": {"actions", "javascript-typescript"},
 }
+COMPANION_REPOS = {"csharpc-levenshtein"}
+FORK_REPOS = {"languages"}
+PRIVATE_EDITORIAL_REPOS = {
+    "grande-livro-culto-orixas",
+    "grande-livro-maconaria",
+    "grande-livro-quimbanda",
+    "grande-livro-tarot",
+}
+PRIVATE_APP_REPOS = {"stitched-studio"}
 ALLOWED_COLLABORATORS = {"jonathanperis/super-mango-editor": {"fersantos"}}
 # Preserve established analysis identities: renaming them leaves required
 # configurations behind in GitHub and prevents complete PR comparisons.
@@ -31,25 +45,41 @@ ALLOWED_ACTIONS = {
     "blazor-mudblazor-starter": {"aquasecurity/trivy-action@*", "docker/build-push-action@*", "docker/login-action@*",
                                "docker/setup-buildx-action@*", "docker/setup-qemu-action@*", "oven-sh/setup-bun@*",
                                "jonathanperis/.github/.github/workflows/pages-docs-deploy.yml@*"},
+    "cold-crank": set(),
     "cpnucleo": {"codecov/codecov-action@*", "docker/build-push-action@*", "docker/login-action@*",
                  "docker/setup-buildx-action@*", "docker/setup-qemu-action@*", "oven-sh/setup-bun@*",
                  "jonathanperis/.github/.github/workflows/pages-docs-deploy.yml@*"},
+    "csharpc": {"NuGet/login@*", "ReactiveCircus/android-emulator-runner@*", "docker/build-push-action@*",
+                "docker/login-action@*", "docker/setup-buildx-action@*", "oven-sh/setup-bun@*",
+                "softprops/action-gh-release@*"},
+    "csharpc-levenshtein": set(),
+    "fletch": {"ilammy/msvc-dev-cmd@*"},
+    "itaverso": {"Swatinem/rust-cache@*", "docker/build-push-action@*", "docker/login-action@*",
+                 "docker/setup-buildx-action@*", "taiki-e/install-action@*"},
     "jonathanperis": {"DavidAnson/markdownlint-cli2-action@*", "Platane/snk@*", "crazy-max/ghaction-github-pages@*"},
     "jonathanperis.github.io": {"oven-sh/setup-bun@*"},
     "solar-system-simulator": {"mymindstorm/setup-emsdk@*"},
-    "speedy-bird-lynx": {"gradle/actions@*", "oven-sh/setup-bun@*", "softprops/action-gh-release@*",
+    "speedy-bird-lynx": {"gradle/actions@*", "gradle/actions/setup-gradle@9c971963bec38e04b3d30dcc455b5382be2fdbfb",
+                         "oven-sh/setup-bun@*", "ruby/setup-ruby@a0102e0972be65f351c307e2d64b9d6314a57c8073",
+                         "softprops/action-gh-release@*",
                          "jonathanperis/.github/.github/workflows/pages-docs-deploy.yml@*"},
-    "super-mango-editor": {"msys2/setup-msys2@*", "mymindstorm/setup-emsdk@*", "oven-sh/setup-bun@*",
-                           "softprops/action-gh-release@*"},
+    "super-mango-editor": {"emscripten-core/setup-emsdk@*", "msys2/setup-msys2@*", "mymindstorm/setup-emsdk@*",
+                           "oven-sh/setup-bun@*", "softprops/action-gh-release@*"},
+    "super-mango-whimsy": {"game-ci/steam-deploy@*", "oven-sh/setup-bun@*"},
 }
 REQUIRED_CHECKS = {
     ".github": {"Security policy", "Analyze (actions)", "Analyze (python)", "CodeQL"},
     "blazor-mudblazor-starter": {"setup-build-test", "container-test", "docs", "infrastructure", "dependency-review",
                                "Analyze (csharp)", "Analyze (javascript-typescript)", "Analyze (actions)", "CodeQL"},
+    "cold-crank": {"Analyze (actions)", "Analyze (python)", "Analyze (csharp)", "CodeQL"},
     "cpnucleo": {"Documentation and dependency audit", "Analyze (csharp)", "Analyze (javascript-typescript)",
                  "Analyze (actions)", "CodeQL"} | {
                      f"{job} ({service})" for job in ("Setup, Build & Test", "Container Healthcheck Test")
                      for service in ("WebApi", "GrpcServer", "IdentityApi", "WebClient")},
+    "csharpc": {"Analyze (actions)", "Analyze (csharp)", "CodeQL"},
+    "fletch": {"linux", "macos", "windows", "build",
+               "Analyze (actions)", "Analyze (javascript-typescript)", "Analyze (c-cpp)", "CodeQL"},
+    "itaverso": {"Analyze (actions)", "Analyze (javascript-typescript)", "Analyze (rust)", "CodeQL"},
     "jonathanperis": {"Markdown Lint", "Analyze", "CodeQL"},
     "jonathanperis.github.io": {"build", "analyze", "Analyze (actions)", "CodeQL"},
     "solar-system-simulator": {"Native C/raylib build and tests", "WebAssembly artifact", "Astro docs and Pages artifact checks",
@@ -57,7 +87,20 @@ REQUIRED_CHECKS = {
     "speedy-bird-lynx": {"build", "android", "docs", "Analyze (javascript-typescript)", "Analyze (actions)", "CodeQL"},
     "super-mango-editor": {"Build (Linux x86_64)", "Build (macOS arm64)", "Build (Windows x86_64)", "Build (WebAssembly)",
                            "Analyze (c-cpp)", "Analyze (actions)", "CodeQL"},
+    "super-mango-whimsy": {"build", "Analyze (actions)", "Analyze (javascript-typescript)", "CodeQL"},
 }
+
+
+def profile_for(repo_name, *, is_private=False, is_fork=False):
+    if is_fork or repo_name in FORK_REPOS:
+        return "fork"
+    if repo_name in PRIVATE_EDITORIAL_REPOS:
+        return "private-editorial"
+    if repo_name in PRIVATE_APP_REPOS or is_private:
+        return "private-app"
+    if repo_name in COMPANION_REPOS:
+        return "public-companion"
+    return "public-active"
 
 
 def check_app_id(context):
@@ -114,6 +157,13 @@ def findings_for(snapshot, now):
     """Assess collected metadata; unavailable controls never count as passing."""
     findings = []
     repo_name = snapshot.get("repo", "").rsplit("/", 1)[-1]
+    profile = snapshot.get("profile") or profile_for(
+        repo_name,
+        is_private=bool(snapshot.get("private")),
+        is_fork=bool(snapshot.get("fork")),
+    )
+    is_private_profile = profile in ("private-editorial", "private-app")
+    is_public_active = profile == "public-active"
 
     def finding(level, control, detail):
         findings.append({"level": level, "control": control, "detail": detail})
@@ -139,62 +189,66 @@ def findings_for(snapshot, now):
             require(bool(snapshot["license_spdx"]), "public-repo-license",
                     "Public non-fork repository must include a root LICENSE file")
 
-    if "pull_requests_enabled" in snapshot:
-        if snapshot["pull_requests_enabled"] is None:
-            finding("unknown", "pull-request-feature", "Pull request availability was not returned")
-        else:
-            require(snapshot["pull_requests_enabled"], "pull-request-feature", "Enable pull requests before requiring them")
-    if "pr_creation_policy" in snapshot:
+    if profile != "private-editorial" and profile != "fork":
+        if "pull_requests_enabled" in snapshot:
+            if snapshot["pull_requests_enabled"] is None:
+                finding("unknown", "pull-request-feature", "Pull request availability was not returned")
+            else:
+                require(snapshot["pull_requests_enabled"], "pull-request-feature", "Enable pull requests before requiring them")
+    if "pr_creation_policy" in snapshot and profile != "fork":
         require(snapshot["pr_creation_policy"] == "all", "pr-creation-policy", "The shared standard permits public pull requests")
 
-    security = snapshot.get("security")
-    if security is None and "security" not in snapshot.get("unavailable", {}):
-        finding("unknown", "security", "Security settings omitted; verify token permissions")
-    elif security is not None:
-        for key in ("secret_scanning", "secret_scanning_push_protection"):
-            require(security.get(key, {}).get("status") == "enabled", key, "Must be enabled")
+    if not is_private_profile and profile != "fork":
+        security = snapshot.get("security")
+        if security is None and "security" not in snapshot.get("unavailable", {}):
+            finding("unknown", "security", "Security settings omitted; verify token permissions")
+        elif security is not None:
+            for key in ("secret_scanning", "secret_scanning_push_protection"):
+                require(security.get(key, {}).get("status") == "enabled", key, "Must be enabled")
 
     classic = snapshot.get("classic")
     rules = snapshot.get("rules")
-    if classic is not None and rules is not None:
+    if classic is not None and rules is not None and profile != "fork":
         # Only count classic controls that also constrain administrators.
         if classic and not classic.get("enforce_admins", {}).get("enabled"):
             classic = {}
         by_type = {rule["type"]: rule for rule in rules}
         pr = by_type.get("pull_request", {}).get("parameters", {})
-        require("pull_request" in by_type or classic.get("required_pull_request_reviews") is not None,
-                "pull-requests", "Default branch must require pull requests")
+        if profile in ("public-active", "public-companion"):
+            require("pull_request" in by_type or classic.get("required_pull_request_reviews") is not None,
+                    "pull-requests", "Default branch must require pull requests")
+            require(pr.get("required_review_thread_resolution") or classic.get("required_conversation_resolution", {}).get("enabled"),
+                    "review-conversations", "Review conversations must be resolved")
         require("deletion" in by_type or bool(classic) and not classic.get("allow_deletions", {}).get("enabled", True),
                 "branch-deletion", "Default branch deletion must be blocked")
         require("non_fast_forward" in by_type or bool(classic) and not classic.get("allow_force_pushes", {}).get("enabled", True),
                 "force-push", "Default branch force pushes must be blocked")
         require("required_linear_history" in by_type or classic.get("required_linear_history", {}).get("enabled"),
                 "linear-history", "Linear history must be enforced")
-        require(pr.get("required_review_thread_resolution") or classic.get("required_conversation_resolution", {}).get("enabled"),
-                "review-conversations", "Review conversations must be resolved")
-        checks = by_type.get("required_status_checks", {}).get("parameters", {}).get("required_status_checks", [])
-        checks = checks or classic.get("required_status_checks", {}).get("checks", [])
-        require(bool(checks), "required-ci", "Require the repository's verified PR checks")
-        strict = by_type.get("required_status_checks", {}).get("parameters", {}).get("strict_required_status_checks_policy")
-        require(strict or classic.get("required_status_checks", {}).get("strict"),
-                "ci-up-to-date", "Require checks against an up-to-date base branch")
-        if repo_name in REQUIRED_CHECKS:
-            trusted = {check["context"] for check in checks
-                       if check.get("integration_id", check.get("app_id")) == check_app_id(check["context"])}
-            missing = REQUIRED_CHECKS[repo_name] - trusted
-            require(not missing, "required-ci-coverage", "Missing trusted required checks: " + ", ".join(sorted(missing)))
-        tools = by_type.get("code_scanning", {}).get("parameters", {}).get("code_scanning_tools", [])
-        require(any(tool.get("tool") == "CodeQL" and tool.get("security_alerts_threshold") in
-                    ("high_or_higher", "medium_or_higher", "all") for tool in tools),
-                "security-gate", "Require CodeQL to block high/critical findings")
+        if is_public_active:
+            checks = by_type.get("required_status_checks", {}).get("parameters", {}).get("required_status_checks", [])
+            checks = checks or classic.get("required_status_checks", {}).get("checks", [])
+            require(bool(checks), "required-ci", "Require the repository's verified PR checks")
+            strict = by_type.get("required_status_checks", {}).get("parameters", {}).get("strict_required_status_checks_policy")
+            require(strict or classic.get("required_status_checks", {}).get("strict"),
+                    "ci-up-to-date", "Require checks against an up-to-date base branch")
+            if repo_name in REQUIRED_CHECKS:
+                trusted = {check["context"] for check in checks
+                           if check.get("integration_id", check.get("app_id")) == check_app_id(check["context"])}
+                missing = REQUIRED_CHECKS[repo_name] - trusted
+                require(not missing, "required-ci-coverage", "Missing trusted required checks: " + ", ".join(sorted(missing)))
+            tools = by_type.get("code_scanning", {}).get("parameters", {}).get("code_scanning_tools", [])
+            require(any(tool.get("tool") == "CodeQL" and tool.get("security_alerts_threshold") in
+                        ("high_or_higher", "medium_or_higher", "all") for tool in tools),
+                    "security-gate", "Require CodeQL to block high/critical findings")
 
     for field, expected in (("default_workflow_permissions", "read"), ("can_approve_pull_request_reviews", False)):
         if "token_permissions" in snapshot:
             require(snapshot["token_permissions"].get(field) == expected, "workflow-token", f"{field} must be {expected}")
-    if "actions" in snapshot:
+    if "actions" in snapshot and not is_private_profile and profile != "fork":
         require(snapshot["actions"].get("sha_pinning_required") is True, "action-pins", "Enforce full-SHA action pins")
         require(snapshot["actions"].get("allowed_actions") == "selected", "allowed-actions", "Restrict allowed Actions")
-    if "selected_actions" in snapshot:
+    if "selected_actions" in snapshot and not is_private_profile and profile != "fork":
         selection = snapshot["selected_actions"]
         if repo_name not in ALLOWED_ACTIONS:
             finding("unknown", "action-allowlist", "Declare the required third-party Actions for this repository")
@@ -202,12 +256,12 @@ def findings_for(snapshot, now):
             require(selection.get("github_owned_allowed") is True and selection.get("verified_allowed") is False
                     and set(selection.get("patterns_allowed", [])) == ALLOWED_ACTIONS[repo_name],
                     "action-allowlist", "Action allowlist differs from the reviewed repository dependencies")
-    if "fork_approval" in snapshot:
+    if "fork_approval" in snapshot and not is_private_profile and profile != "fork":
         require(snapshot["fork_approval"].get("approval_policy") == "all_external_contributors",
                 "fork-approval", "Require approval for all external contributor workflow runs")
     if "immutable" in snapshot:
         require(snapshot["immutable"].get("enabled") is True, "immutable-releases", "Enable release immutability")
-    if "rulesets" in snapshot:
+    if "rulesets" in snapshot and profile != "fork":
         tag_rules = [ruleset for ruleset in snapshot["rulesets"] if ruleset.get("target") == "tag"
                      and ruleset.get("enforcement") == "active"
                      and "refs/tags/v*" in ruleset.get("conditions", {}).get("ref_name", {}).get("include", [])
@@ -224,13 +278,13 @@ def findings_for(snapshot, now):
                     finding("unknown", "branch-bypass", "Ruleset bypass actors were not returned")
                 else:
                     require(not ruleset["bypass_actors"], "branch-bypass", "Default-branch rules must not have routine bypass actors")
-    if "reporting" in snapshot:
+    if "reporting" in snapshot and not is_private_profile and profile != "fork":
         require(snapshot["reporting"].get("enabled") is True, "private-reporting", "Enable private vulnerability reporting")
-    if "updates" in snapshot:
+    if "updates" in snapshot and profile != "fork":
         require(snapshot["updates"].get("enabled") and not snapshot["updates"].get("paused"),
                 "security-updates", "Dependabot security updates are disabled or paused")
 
-    if "workflows" in snapshot:
+    if "workflows" in snapshot and is_public_active:
         codeql = [workflow for workflow in snapshot["workflows"] if workflow.get("path") == ".github/workflows/codeql.yml"]
         require(bool(codeql) and all(workflow.get("state") == "active" for workflow in codeql),
                 "codeql-workflow", "CodeQL workflow is absent or disabled")
@@ -238,7 +292,7 @@ def findings_for(snapshot, now):
             monitor = [workflow for workflow in snapshot["workflows"] if workflow.get("path") == ".github/workflows/security-audit.yml"]
             require(bool(monitor) and all(workflow.get("state") == "active" for workflow in monitor),
                     "audit-workflow", "Account security audit workflow is absent or disabled")
-    if "analyses" in snapshot:
+    if "analyses" in snapshot and is_public_active:
         analyses = snapshot["analyses"]
         require(bool(analyses), "codeql-analysis", "No default-branch analysis found")
         latest = {}
@@ -288,7 +342,15 @@ def findings_for(snapshot, now):
 
 def collect(repository):
     base = f"repos/{repository['full_name']}"
-    snapshot = {"repo": repository["full_name"], "archived": repository["archived"], "unavailable": {}}
+    repo_name = repository["full_name"].rsplit("/", 1)[-1]
+    profile = profile_for(
+        repo_name,
+        is_private=bool(repository.get("private")),
+        is_fork=bool(repository.get("fork")),
+    )
+    is_private_profile = profile in ("private-editorial", "private-app")
+    snapshot = {"repo": repository["full_name"], "archived": repository["archived"],
+                "profile": profile, "unavailable": {}}
     if "private" in repository and "fork" in repository:
         snapshot["private"] = repository["private"]
         snapshot["fork"] = repository["fork"]
@@ -306,7 +368,8 @@ def collect(repository):
         snapshot[control] = value
 
     # Filter at the gh boundary: never retain or print returned secret values.
-    read("secret_alerts", "/secret-scanning/alerts?state=open&per_page=100", projection="[.[] | {number}]", paginate=True)
+    if not is_private_profile:
+        read("secret_alerts", "/secret-scanning/alerts?state=open&per_page=100", projection="[.[] | {number}]", paginate=True)
     read("secret_count", "/actions/secrets", projection=".total_count")
     if repository["archived"]:
         return snapshot
@@ -327,18 +390,21 @@ def collect(repository):
     read("actions", "/actions/permissions")
     if snapshot.get("actions", {}).get("allowed_actions") == "selected":
         read("selected_actions", "/actions/permissions/selected-actions")
-    read("fork_approval", "/actions/permissions/fork-pr-contributor-approval")
+    if not is_private_profile and profile != "fork":
+        read("fork_approval", "/actions/permissions/fork-pr-contributor-approval")
+        read("reporting", "/private-vulnerability-reporting")
     read("token_permissions", "/actions/permissions/workflow")
     read("immutable", "/immutable-releases")
-    read("reporting", "/private-vulnerability-reporting")
-    read("updates", "/automated-security-fixes")
-    read("workflows", "/actions/workflows?per_page=100", projection=".workflows | map({path,state})", paginate=True)
-    read("analyses", f"/code-scanning/analyses?ref=refs/heads/{branch}&per_page=100",
-         projection="map({category,created_at,error})", absent=[], paginate=True)
-    read("dependency_alerts", "/dependabot/alerts?state=open&per_page=100",
-         projection="map({number,severity:.security_advisory.severity})", paginate=True)
-    read("code_alerts", "/code-scanning/alerts?state=open&per_page=100",
-         projection="map({number,severity:.rule.security_severity_level})", absent=[], paginate=True)
+    if profile != "fork":
+        read("updates", "/automated-security-fixes")
+        read("dependency_alerts", "/dependabot/alerts?state=open&per_page=100",
+             projection="map({number,severity:.security_advisory.severity})", paginate=True)
+    if profile == "public-active":
+        read("workflows", "/actions/workflows?per_page=100", projection=".workflows | map({path,state})", paginate=True)
+        read("analyses", f"/code-scanning/analyses?ref=refs/heads/{branch}&per_page=100",
+             projection="map({category,created_at,error})", absent=[], paginate=True)
+        read("code_alerts", "/code-scanning/alerts?state=open&per_page=100",
+             projection="map({number,severity:.rule.security_severity_level})", absent=[], paginate=True)
     for control, suffix in (("deploy_keys", "/keys"), ("webhooks", "/hooks"), ("invitations", "/invitations")):
         read(control, suffix + "?per_page=100", projection="length", paginate=True)
     read("collaborators", "/collaborators?affiliation=all&per_page=100", projection="map({login})", paginate=True)

@@ -156,6 +156,67 @@ class SecurityAuditTests(unittest.TestCase):
                 controls = {item["control"] for item in audit.findings_for(snapshot, now)}
                 self.assertEqual(expect_fail, "public-repo-license" in controls)
 
+    def test_profile_classification_and_private_companion_fork_rules(self):
+        now = datetime.now(timezone.utc)
+        self.assertEqual("public-active", audit.profile_for("csharpc"))
+        self.assertEqual("public-companion", audit.profile_for("csharpc-levenshtein"))
+        self.assertEqual("fork", audit.profile_for("languages", is_fork=True))
+        self.assertEqual("private-editorial", audit.profile_for("grande-livro-tarot", is_private=True))
+        self.assertEqual("private-app", audit.profile_for("stitched-studio", is_private=True))
+
+        # private-editorial allows direct pushes & skips GHAS/SHA-pinning while enforcing token/rules/tags/deps
+        editorial = {
+            "repo": "jonathanperis/grande-livro-tarot",
+            "archived": False,
+            "private": True,
+            "fork": False,
+            "profile": "private-editorial",
+            "pull_requests_enabled": False,
+            "classic": {},
+            "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "required_linear_history"}],
+            "actions": {"sha_pinning_required": False, "allowed_actions": "all"},
+            "token_permissions": {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False},
+            "immutable": {"enabled": True},
+            "updates": {"enabled": True, "paused": False},
+            "dependency_alerts": [],
+            "rulesets": [{"target": "tag", "enforcement": "active", "bypass_actors": [],
+                          "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+                          "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}],
+            "collaborators": [{"login": "jonathanperis"}],
+        }
+        self.assertEqual([], audit.findings_for(editorial, now))
+        editorial["token_permissions"]["default_workflow_permissions"] = "write"
+        self.assertIn("workflow-token", {item["control"] for item in audit.findings_for(editorial, now)})
+
+        # public-companion enforces PRs + linear history + actions pin without requiring CodeQL/CI checks
+        companion = {
+            "repo": "jonathanperis/csharpc-levenshtein",
+            "archived": False,
+            "private": False,
+            "fork": False,
+            "profile": "public-companion",
+            "pull_requests_enabled": True,
+            "pr_creation_policy": "all",
+            "security": {"secret_scanning": {"status": "enabled"},
+                         "secret_scanning_push_protection": {"status": "enabled"}},
+            "classic": {},
+            "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "required_linear_history"},
+                      {"type": "pull_request", "parameters": {"required_review_thread_resolution": True}}],
+            "actions": {"sha_pinning_required": True, "allowed_actions": "selected"},
+            "selected_actions": {"github_owned_allowed": True, "verified_allowed": False, "patterns_allowed": []},
+            "fork_approval": {"approval_policy": "all_external_contributors"},
+            "token_permissions": {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False},
+            "immutable": {"enabled": True},
+            "reporting": {"enabled": True},
+            "updates": {"enabled": True, "paused": False},
+            "dependency_alerts": [],
+            "rulesets": [{"target": "tag", "enforcement": "active", "bypass_actors": [],
+                          "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+                          "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}],
+            "collaborators": [{"login": "jonathanperis"}],
+        }
+        self.assertEqual([], audit.findings_for(companion, now))
+
 
 if __name__ == "__main__":
     unittest.main()

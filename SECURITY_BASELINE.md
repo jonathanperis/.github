@@ -2,7 +2,20 @@
 
 This account uses per-repository security settings. The public `.github` repository shares community policy, a Renovate preset, and explicitly referenced workflows; GitHub does not inherit its repository settings into other repositories.
 
-## Active repositories
+## Repository profiles
+
+This account classifies every owned repository into one of four explicit profiles so security checks match actual GitHub Pro capabilities and repository workflows:
+
+| Profile | Repositories | Enforced Controls |
+| --- | --- | --- |
+| **Public Active** (`public-active`) | `.github`, `blazor-mudblazor-starter`, `cold-crank`, `cpnucleo`, `csharpc`, `fletch`, `itaverso`, `jonathanperis`, `jonathanperis.github.io`, `solar-system-simulator`, `speedy-bird-lynx`, `super-mango-editor`, `super-mango-whimsy` | Full baseline below: PRs, linear history, resolved conversations, CodeQL (`security-and-quality`, high/critical gate), SHA-pinned + allowlisted Actions, secret scanning + push protection + PVR, Dependabot alerts + security updates, immutable releases + protected release tags, read-only default tokens, `all_external_contributors` fork approval, `main`-only protected environments (`can_admins_bypass: false`). |
+| **Public Companion / Fork** (`public-companion`, `fork`) | `csharpc-levenshtein` (`public-companion`), `languages` (`fork`) | `public-companion`: linear rebase PRs, immutable releases, protected release tags, SHA-pinned + allowlisted Actions, secret scanning + push protection + PVR, Dependabot updates, read-only tokens (no heavy CI/CodeQL gate). `fork`: kept active only for upstream PRs; checks secrets, access, read-only tokens, and immutable releases. |
+| **Private Editorial + Public Pages** (`private-editorial`) | `grande-livro-culto-orixas`, `grande-livro-maconaria`, `grande-livro-quimbanda`, `grande-livro-tarot` | GitHub Pro safe posture with intentional public GitHub Pages (`https_enforced: true`, `main`-only env, `can_admins_bypass: false`). Blocks force-push/deletion and requires linear history while allowing direct pushes. Enforces read-only tokens, Dependabot alerts + security updates, immutable releases + protected release tags, and clean access. GHAS-only scanners (secret scanning, CodeQL, PVR) are unavailable on GitHub Pro private repos. |
+| **Private Active App** (`private-app`) | `stitched-studio` | GitHub Pro safe posture: `has_pull_requests: true`, blocks force-push/deletion, requires linear history, enforces read-only tokens, Dependabot alerts + security updates, immutable releases + protected release tags, and clean access. |
+
+> **Deferred private-repo Actions lock:** While private-repo GitHub Actions minutes wait for the monthly quota reset, `sha_pinning_required`, `allowed_actions: selected`, and required CI status checks are intentionally deferred on the 5 private repositories so merges and the first post-reset deploy are not blocked. Apply them with `scripts/apply_baseline.py --enforce-private-actions --apply` after Actions runs resume cleanly.
+
+## Active repositories (`public-active`)
 
 - Enable public pull requests (`pull_request_creation_policy: all`). Require PRs, resolved conversations, linear history, and the repository's verified PR checks on the default branch. Block force pushes and deletion, including routine administrator bypasses.
 - Require CodeQL findings review at the high/critical security threshold. An analysis upload succeeding is not a clean security result.
