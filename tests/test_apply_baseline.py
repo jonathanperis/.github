@@ -27,14 +27,16 @@ class ApplyBaselineTests(unittest.TestCase):
         self.assertIn("repos/jonathanperis/demo/actions/permissions/selected-actions", paths)
         self.assertIn("repos/jonathanperis/demo/environments/github-pages", paths)
 
-    def test_private_editorial_skips_ghas_and_allows_direct_push_while_deferring_actions_lock(self):
+    def test_private_editorial_skips_ghas_allows_direct_push_and_locks_actions(self):
         rs = ab.build_branch_ruleset("private-editorial")
         types = {r["type"] for r in rs["rules"]}
         self.assertEqual({"deletion", "non_fast_forward", "required_linear_history"}, types)
-        ops = ab.plan_operations("jonathanperis/book", "private-editorial", has_pages=True, private_quota_deferred=True)
+        ops = ab.plan_operations("jonathanperis/book", "private-editorial",
+                                 allowed_actions=["oven-sh/setup-bun@*"], has_pages=True, private_quota_deferred=True)
         paths = [p for _, p, _ in ops]
         self.assertNotIn("repos/jonathanperis/book/private-vulnerability-reporting", paths)
-        self.assertNotIn("repos/jonathanperis/book/actions/permissions", paths)
+        self.assertIn("repos/jonathanperis/book/actions/permissions", paths)
+        self.assertIn("repos/jonathanperis/book/actions/permissions/selected-actions", paths)
         self.assertIn("repos/jonathanperis/book/actions/permissions/workflow", paths)
         self.assertIn("repos/jonathanperis/book/environments/github-pages", paths)
 

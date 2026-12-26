@@ -164,7 +164,7 @@ class SecurityAuditTests(unittest.TestCase):
         self.assertEqual("private-editorial", audit.profile_for("grande-livro-tarot", is_private=True))
         self.assertEqual("private-app", audit.profile_for("stitched-studio", is_private=True))
 
-        # private-editorial allows direct pushes & skips GHAS/SHA-pinning while enforcing token/rules/tags/deps
+        # private-editorial allows direct pushes & skips GHAS while enforcing pinned/allowlisted Actions & token/rules/tags/deps
         editorial = {
             "repo": "jonathanperis/grande-livro-tarot",
             "archived": False,
@@ -174,7 +174,9 @@ class SecurityAuditTests(unittest.TestCase):
             "pull_requests_enabled": False,
             "classic": {},
             "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "required_linear_history"}],
-            "actions": {"sha_pinning_required": False, "allowed_actions": "all"},
+            "actions": {"sha_pinning_required": True, "allowed_actions": "selected"},
+            "selected_actions": {"github_owned_allowed": True, "verified_allowed": False,
+                                 "patterns_allowed": ["oven-sh/setup-bun@*"]},
             "token_permissions": {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False},
             "immutable": {"enabled": True},
             "updates": {"enabled": True, "paused": False},
@@ -273,12 +275,9 @@ class SecurityAuditTests(unittest.TestCase):
         }
         controls = {item["control"] for item in audit.findings_for(editorial, now)}
         self.assertIn("pages-https", controls)
-        self.assertNotIn("action-pins", controls)
-
-        strict_controls = {item["control"] for item in audit.findings_for(editorial, now, enforce_private_actions=True)}
-        self.assertIn("action-pins", strict_controls)
-        self.assertIn("allowed-actions", strict_controls)
-        self.assertIn("action-allowlist", strict_controls)
+        self.assertIn("action-pins", controls)
+        self.assertIn("allowed-actions", controls)
+        self.assertIn("action-allowlist", controls)
 
         app = {
             "repo": "jonathanperis/stitched-studio",
@@ -299,6 +298,9 @@ class SecurityAuditTests(unittest.TestCase):
                           "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}],
             "collaborators": [{"login": "jonathanperis"}],
         }
+        app_default = {item["control"] for item in audit.findings_for(app, now)}
+        self.assertIn("action-pins", app_default)
+        self.assertNotIn("required-ci", app_default)
         app_strict = {item["control"] for item in audit.findings_for(app, now, enforce_private_actions=True)}
         self.assertIn("required-ci", app_strict)
         self.assertIn("action-pins", app_strict)

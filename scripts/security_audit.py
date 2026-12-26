@@ -54,6 +54,10 @@ ALLOWED_ACTIONS = {
                 "softprops/action-gh-release@*"},
     "csharpc-levenshtein": set(),
     "fletch": {"ilammy/msvc-dev-cmd@*"},
+    "grande-livro-culto-orixas": {"oven-sh/setup-bun@*"},
+    "grande-livro-maconaria": {"oven-sh/setup-bun@*"},
+    "grande-livro-quimbanda": {"oven-sh/setup-bun@*"},
+    "grande-livro-tarot": {"oven-sh/setup-bun@*"},
     "itaverso": {"Swatinem/rust-cache@*", "docker/build-push-action@*", "docker/login-action@*",
                  "docker/setup-buildx-action@*", "taiki-e/install-action@*"},
     "jonathanperis": {"DavidAnson/markdownlint-cli2-action@*", "Platane/snk@*", "crazy-max/ghaction-github-pages@*"},
@@ -63,6 +67,7 @@ ALLOWED_ACTIONS = {
                          "oven-sh/setup-bun@*", "ruby/setup-ruby@a0102e0972be65f351c307e2d64b9314a57c8073",
                          "softprops/action-gh-release@*",
                          "jonathanperis/.github/.github/workflows/pages-docs-deploy.yml@*"},
+    "stitched-studio": set(),
     "super-mango-editor": {"emscripten-core/setup-emsdk@*", "msys2/setup-msys2@*", "mymindstorm/setup-emsdk@*",
                            "oven-sh/setup-bun@*", "softprops/action-gh-release@*"},
     "super-mango-whimsy": {"game-ci/steam-deploy@*", "oven-sh/setup-bun@*"},
@@ -164,7 +169,7 @@ def findings_for(snapshot, now, *, enforce_private_actions=False):
     )
     is_private_profile = profile in ("private-editorial", "private-app")
     is_public_active = profile == "public-active"
-    check_actions_lock = (not is_private_profile and profile != "fork") or (is_private_profile and enforce_private_actions)
+    check_actions_lock = profile != "fork"
 
     def finding(level, control, detail):
         findings.append({"level": level, "control": control, "detail": detail})
@@ -434,7 +439,7 @@ def main():
     parser.add_argument("--owner", default="jonathanperis")
     parser.add_argument("--json", action="store_true", help="Emit only sanitized findings as JSON")
     parser.add_argument("--enforce-private-actions", action="store_true",
-                        help="Require SHA-pinning, Action allowlists, and required CI checks on private repos")
+                        help="Require CI status checks on private-app repos (use after Actions quota resets)")
     args = parser.parse_args()
     try:
         repositories = api("user/repos?affiliation=owner&per_page=100", paginate=True)

@@ -143,17 +143,7 @@ def plan_operations(repo, profile, *, allowed_actions=None, required_checks=None
         ops.append(("PUT", f"{base}/actions/permissions/fork-pr-contributor-approval", {
             "approval_policy": "all_external_contributors",
         }))
-        ops.append(("PUT", f"{base}/actions/permissions", {
-            "enabled": True,
-            "allowed_actions": "selected",
-            "sha_pinning_required": True,
-        }))
-        ops.append(("PUT", f"{base}/actions/permissions/selected-actions", {
-            "github_owned_allowed": True,
-            "verified_allowed": False,
-            "patterns_allowed": sorted(set(allowed_actions or [])),
-        }))
-    elif not private_quota_deferred:
+    if profile != "fork":
         ops.append(("PUT", f"{base}/actions/permissions", {
             "enabled": True,
             "allowed_actions": "selected",
@@ -224,7 +214,7 @@ def main():
     parser.add_argument("--check", action="append", default=[], help="Required status check context (repeatable)")
     parser.add_argument("--has-pages", action="store_true", help="Restrict github-pages environment to main")
     parser.add_argument("--enforce-private-actions", action="store_true",
-                        help="Also enforce SHA-pinning/allowlist on private profiles (use after Actions quota resets)")
+                        help="Require CI status checks on private-app rulesets (use after Actions quota resets)")
     parser.add_argument("--apply", action="store_true", help="Apply mutations (default is --dry-run)")
     args = parser.parse_args()
 
