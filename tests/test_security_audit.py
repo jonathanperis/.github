@@ -217,6 +217,92 @@ class SecurityAuditTests(unittest.TestCase):
         }
         self.assertEqual([], audit.findings_for(companion, now))
 
+    def test_fork_skips_secret_alerts_editorial_pages_and_enforce_private_actions(self):
+        now = datetime.now(timezone.utc)
+        called = []
+
+        def fake_api(path, *, paginate=False, projection=None):
+            called.append(path)
+            if path.endswith("/rules/branches/main"):
+                return []
+            if path.endswith("/rulesets?per_page=100"):
+                return []
+            if path.endswith("/collaborators"):
+                return [{"login": "jonathanperis"}]
+            if path.endswith("/actions/secrets"):
+                return 0
+            if path == "repos/jonathanperis/languages":
+                return {"has_pull_requests": False, "pull_request_creation_policy": "all", "security_and_analysis": {}}
+            if "/collaborators" in path or "/environments" in path:
+                return []
+            return {}
+
+        with patch.object(audit, "api", side_effect=fake_api):
+            audit.collect({
+                "full_name": "jonathanperis/languages",
+                "name": "languages",
+                "default_branch": "main",
+                "archived": False,
+                "private": False,
+                "fork": True,
+                "has_pull_requests": False,
+                "permissions": {"admin": True},
+            })
+        self.assertFalse(any("secret-scanning/alerts" in p for p in called))
+
+        editorial = {
+            "repo": "jonathanperis/grande-livro-tarot",
+            "archived": False,
+            "private": True,
+            "fork": False,
+            "profile": "private-editorial",
+            "pull_requests_enabled": False,
+            "classic": {},
+            "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "required_linear_history"}],
+            "actions": {"sha_pinning_required": False, "allowed_actions": "all"},
+            "selected_actions": {"github_owned_allowed": True, "verified_allowed": True, "patterns_allowed": []},
+            "token_permissions": {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False},
+            "immutable": {"enabled": True},
+            "updates": {"enabled": True, "paused": False},
+            "dependency_alerts": [],
+            "pages": {"https_enforced": False},
+            "rulesets": [{"target": "tag", "enforcement": "active", "bypass_actors": [],
+                          "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+                          "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}],
+            "collaborators": [{"login": "jonathanperis"}],
+        }
+        controls = {item["control"] for item in audit.findings_for(editorial, now)}
+        self.assertIn("pages-https", controls)
+        self.assertNotIn("action-pins", controls)
+
+        strict_controls = {item["control"] for item in audit.findings_for(editorial, now, enforce_private_actions=True)}
+        self.assertIn("action-pins", strict_controls)
+        self.assertIn("allowed-actions", strict_controls)
+        self.assertIn("action-allowlist", strict_controls)
+
+        app = {
+            "repo": "jonathanperis/stitched-studio",
+            "archived": False,
+            "private": True,
+            "fork": False,
+            "profile": "private-app",
+            "pull_requests_enabled": True,
+            "classic": {},
+            "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}, {"type": "required_linear_history"}],
+            "actions": {"sha_pinning_required": False, "allowed_actions": "all"},
+            "token_permissions": {"default_workflow_permissions": "read", "can_approve_pull_request_reviews": False},
+            "immutable": {"enabled": True},
+            "updates": {"enabled": True, "paused": False},
+            "dependency_alerts": [],
+            "rulesets": [{"target": "tag", "enforcement": "active", "bypass_actors": [],
+                          "conditions": {"ref_name": {"include": ["refs/tags/v*"], "exclude": []}},
+                          "rules": [{"type": "deletion"}, {"type": "non_fast_forward"}]}],
+            "collaborators": [{"login": "jonathanperis"}],
+        }
+        app_strict = {item["control"] for item in audit.findings_for(app, now, enforce_private_actions=True)}
+        self.assertIn("required-ci", app_strict)
+        self.assertIn("action-pins", app_strict)
+
 
 if __name__ == "__main__":
     unittest.main()

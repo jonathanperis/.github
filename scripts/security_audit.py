@@ -153,7 +153,7 @@ def api(path, *, paginate=False, projection=None):
     return [item for page in data for item in page] if paginate and not projection else data
 
 
-def findings_for(snapshot, now):
+def findings_for(snapshot, now, *, enforce_private_actions=False):
     """Assess collected metadata; unavailable controls never count as passing."""
     findings = []
     repo_name = snapshot.get("repo", "").rsplit("/", 1)[-1]
@@ -164,6 +164,7 @@ def findings_for(snapshot, now):
     )
     is_private_profile = profile in ("private-editorial", "private-app")
     is_public_active = profile == "public-active"
+    check_actions_lock = (not is_private_profile and profile != "fork") or (is_private_profile and enforce_private_actions)
 
     def finding(level, control, detail):
         findings.append({"level": level, "control": control, "detail": detail})
@@ -225,30 +226,31 @@ def findings_for(snapshot, now):
                 "force-push", "Default branch force pushes must be blocked")
         require("required_linear_history" in by_type or classic.get("required_linear_history", {}).get("enabled"),
                 "linear-history", "Linear history must be enforced")
-        if is_public_active:
+        if is_public_active or (profile == "private-app" and enforce_private_actions):
             checks = by_type.get("required_status_checks", {}).get("parameters", {}).get("required_status_checks", [])
             checks = checks or classic.get("required_status_checks", {}).get("checks", [])
             require(bool(checks), "required-ci", "Require the repository's verified PR checks")
             strict = by_type.get("required_status_checks", {}).get("parameters", {}).get("strict_required_status_checks_policy")
             require(strict or classic.get("required_status_checks", {}).get("strict"),
                     "ci-up-to-date", "Require checks against an up-to-date base branch")
-            if repo_name in REQUIRED_CHECKS:
+            if is_public_active and repo_name in REQUIRED_CHECKS:
                 trusted = {check["context"] for check in checks
                            if check.get("integration_id", check.get("app_id")) == check_app_id(check["context"])}
                 missing = REQUIRED_CHECKS[repo_name] - trusted
                 require(not missing, "required-ci-coverage", "Missing trusted required checks: " + ", ".join(sorted(missing)))
-            tools = by_type.get("code_scanning", {}).get("parameters", {}).get("code_scanning_tools", [])
-            require(any(tool.get("tool") == "CodeQL" and tool.get("security_alerts_threshold") in
-                        ("high_or_higher", "medium_or_higher", "all") for tool in tools),
-                    "security-gate", "Require CodeQL to block high/critical findings")
+            if is_public_active:
+                tools = by_type.get("code_scanning", {}).get("parameters", {}).get("code_scanning_tools", [])
+                require(any(tool.get("tool") == "CodeQL" and tool.get("security_alerts_threshold") in
+                            ("high_or_higher", "medium_or_higher", "all") for tool in tools),
+                        "security-gate", "Require CodeQL to block high/critical findings")
 
     for field, expected in (("default_workflow_permissions", "read"), ("can_approve_pull_request_reviews", False)):
         if "token_permissions" in snapshot:
             require(snapshot["token_permissions"].get(field) == expected, "workflow-token", f"{field} must be {expected}")
-    if "actions" in snapshot and not is_private_profile and profile != "fork":
+    if "actions" in snapshot and check_actions_lock:
         require(snapshot["actions"].get("sha_pinning_required") is True, "action-pins", "Enforce full-SHA action pins")
         require(snapshot["actions"].get("allowed_actions") == "selected", "allowed-actions", "Restrict allowed Actions")
-    if "selected_actions" in snapshot and not is_private_profile and profile != "fork":
+    if "selected_actions" in snapshot and check_actions_lock:
         selection = snapshot["selected_actions"]
         if repo_name not in ALLOWED_ACTIONS:
             finding("unknown", "action-allowlist", "Declare the required third-party Actions for this repository")
@@ -328,6 +330,8 @@ def findings_for(snapshot, now):
         allowed = {owner} | ALLOWED_COLLABORATORS.get(snapshot["repo"], set())
         unexpected = [member["login"] for member in snapshot["collaborators"] if member["login"] not in allowed]
         require(not unexpected, "collaborators", "Review unexpected collaborators: " + ", ".join(unexpected))
+    if profile == "private-editorial" and "pages" in snapshot and snapshot["pages"]:
+        require(snapshot["pages"].get("https_enforced") is True, "pages-https", "Enforce HTTPS on editorial GitHub Pages")
     if "environments" in snapshot:
         for environment in snapshot["environments"]:
             if environment["name"].startswith("production") or environment["name"] in ("github-pages", "security-audit"):
@@ -368,7 +372,7 @@ def collect(repository):
         snapshot[control] = value
 
     # Filter at the gh boundary: never retain or print returned secret values.
-    if not is_private_profile:
+    if not is_private_profile and profile != "fork":
         read("secret_alerts", "/secret-scanning/alerts?state=open&per_page=100", projection="[.[] | {number}]", paginate=True)
     read("secret_count", "/actions/secrets", projection=".total_count")
     if repository["archived"]:
@@ -399,6 +403,8 @@ def collect(repository):
         read("updates", "/automated-security-fixes")
         read("dependency_alerts", "/dependabot/alerts?state=open&per_page=100",
              projection="map({number,severity:.security_advisory.severity})", paginate=True)
+    if profile == "private-editorial":
+        read("pages", "/pages", absent=None)
     if profile == "public-active":
         read("workflows", "/actions/workflows?per_page=100", projection=".workflows | map({path,state})", paginate=True)
         read("analyses", f"/code-scanning/analyses?ref=refs/heads/{branch}&per_page=100",
@@ -427,6 +433,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--owner", default="jonathanperis")
     parser.add_argument("--json", action="store_true", help="Emit only sanitized findings as JSON")
+    parser.add_argument("--enforce-private-actions", action="store_true",
+                        help="Require SHA-pinning, Action allowlists, and required CI checks on private repos")
     args = parser.parse_args()
     try:
         repositories = api("user/repos?affiliation=owner&per_page=100", paginate=True)
@@ -440,7 +448,8 @@ def main():
         return 2
     now = datetime.now(timezone.utc)
     report = [{"repo": snapshot["repo"], "archived": snapshot["archived"],
-               "findings": findings_for(snapshot, now)} for snapshot in snapshots]
+               "findings": findings_for(snapshot, now, enforce_private_actions=args.enforce_private_actions)}
+              for snapshot in snapshots]
     if args.json:
         print(json.dumps({"checked_at": now.isoformat(), "repositories": report}, indent=2))
     else:
