@@ -299,11 +299,12 @@ class SecurityAuditTests(unittest.TestCase):
             "collaborators": [{"login": "jonathanperis"}],
         }
         app_default = {item["control"] for item in audit.findings_for(app, now)}
+        self.assertIn("pull-requests", app_default)
+        self.assertIn("review-conversations", app_default)
+        self.assertIn("required-ci", app_default)
+        self.assertIn("ci-up-to-date", app_default)
+        self.assertIn("required-ci-coverage", app_default)
         self.assertIn("action-pins", app_default)
-        self.assertNotIn("required-ci", app_default)
-        app_strict = {item["control"] for item in audit.findings_for(app, now, enforce_private_actions=True)}
-        self.assertIn("required-ci", app_strict)
-        self.assertIn("action-pins", app_strict)
 
 
 if __name__ == "__main__":

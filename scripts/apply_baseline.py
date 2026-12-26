@@ -45,27 +45,26 @@ def build_tag_ruleset():
     }
 
 
-def build_branch_ruleset(profile, required_checks=None, *, enforce_private_actions=False):
+def build_branch_ruleset(profile, required_checks=None):
     rules = [
         {"type": "deletion"},
         {"type": "non_fast_forward"},
         {"type": "required_linear_history"},
     ]
-    if profile in ("public-active", "public-companion"):
-        rules.append({
-            "type": "pull_request",
-            "parameters": {
-                "required_approving_review_count": 0,
-                "dismiss_stale_reviews_on_push": True,
-                "required_reviewers": [],
-                "require_code_owner_review": False,
-                "require_last_push_approval": False,
-                "required_review_thread_resolution": True,
-                "require_extra_approval_for_unattributed_changes": profile == "public-active",
-                "allowed_merge_methods": ["rebase"],
-            },
-        })
-    if profile == "public-active" or (profile == "private-app" and enforce_private_actions):
+    if profile in ("public-active", "public-companion", "private-app"):
+        pr_params = {
+            "required_approving_review_count": 0,
+            "dismiss_stale_reviews_on_push": True,
+            "required_reviewers": [],
+            "require_code_owner_review": False,
+            "require_last_push_approval": False,
+            "required_review_thread_resolution": True,
+            "allowed_merge_methods": ["rebase"],
+        }
+        if profile == "public-active":
+            pr_params["require_extra_approval_for_unattributed_changes"] = True
+        rules.append({"type": "pull_request", "parameters": pr_params})
+    if profile in ("public-active", "private-app"):
         checks = required_checks or []
         if not checks:
             raise ValueError(f"{profile} profile requires explicit --check entries")
@@ -107,27 +106,26 @@ def parse_checks(raw_checks):
     return checks
 
 
-def plan_operations(repo, profile, *, allowed_actions=None, required_checks=None, has_pages=False, private_quota_deferred=True):
+def plan_operations(repo, profile, *, allowed_actions=None, required_checks=None, has_pages=False):
     base = f"repos/{repo}"
     ops = []
 
     patch = {"delete_branch_on_merge": True}
-    if profile in ("public-active", "public-companion"):
+    if profile in ("public-active", "public-companion", "private-app"):
         patch.update({
             "allow_rebase_merge": True,
             "allow_squash_merge": False,
             "allow_merge_commit": False,
             "web_commit_signoff_required": True,
             "has_pull_requests": True,
-            "security_and_analysis": {
+        })
+        if profile in ("public-active", "private-app"):
+            patch["allow_auto_merge"] = True
+        if profile in ("public-active", "public-companion"):
+            patch["security_and_analysis"] = {
                 "secret_scanning": {"status": "enabled"},
                 "secret_scanning_push_protection": {"status": "enabled"},
-            },
-        })
-        if profile == "public-active":
-            patch["allow_auto_merge"] = True
-    elif profile == "private-app":
-        patch["has_pull_requests"] = True
+            }
     ops.append(("PATCH", base, patch))
 
     ops.append(("PUT", f"{base}/vulnerability-alerts", None))
@@ -213,8 +211,6 @@ def main():
     parser.add_argument("--allow-action", action="append", default=[], help="Third-party action pattern (repeatable)")
     parser.add_argument("--check", action="append", default=[], help="Required status check context (repeatable)")
     parser.add_argument("--has-pages", action="store_true", help="Restrict github-pages environment to main")
-    parser.add_argument("--enforce-private-actions", action="store_true",
-                        help="Require CI status checks on private-app rulesets (use after Actions quota resets)")
     parser.add_argument("--apply", action="store_true", help="Apply mutations (default is --dry-run)")
     args = parser.parse_args()
 
@@ -226,14 +222,9 @@ def main():
         allowed_actions=args.allow_action,
         required_checks=checks,
         has_pages=args.has_pages,
-        private_quota_deferred=not args.enforce_private_actions,
     )
     tag_rs = build_tag_ruleset()
-    branch_rs = build_branch_ruleset(
-        args.profile,
-        required_checks=checks,
-        enforce_private_actions=args.enforce_private_actions,
-    )
+    branch_rs = build_branch_ruleset(args.profile, required_checks=checks)
 
     for method, path, payload in ops:
         gh_api(method, path, payload, dry_run=dry_run)

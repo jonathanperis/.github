@@ -90,6 +90,7 @@ REQUIRED_CHECKS = {
     "solar-system-simulator": {"Native C/raylib build and tests", "WebAssembly artifact", "Astro docs and Pages artifact checks",
                                "Analyze (c-cpp)", "Analyze (javascript-typescript)", "Analyze (actions)", "CodeQL"},
     "speedy-bird-lynx": {"build", "android", "docs", "Analyze (javascript-typescript)", "Analyze (actions)", "CodeQL"},
+    "stitched-studio": {"audit"},
     "super-mango-editor": {"Build (Linux x86_64)", "Build (macOS arm64)", "Build (Windows x86_64)", "Build (WebAssembly)",
                            "Analyze (c-cpp)", "Analyze (actions)", "CodeQL"},
     "super-mango-whimsy": {"build", "Analyze (actions)", "Analyze (javascript-typescript)", "CodeQL"},
@@ -158,7 +159,7 @@ def api(path, *, paginate=False, projection=None):
     return [item for page in data for item in page] if paginate and not projection else data
 
 
-def findings_for(snapshot, now, *, enforce_private_actions=False):
+def findings_for(snapshot, now):
     """Assess collected metadata; unavailable controls never count as passing."""
     findings = []
     repo_name = snapshot.get("repo", "").rsplit("/", 1)[-1]
@@ -220,7 +221,7 @@ def findings_for(snapshot, now, *, enforce_private_actions=False):
             classic = {}
         by_type = {rule["type"]: rule for rule in rules}
         pr = by_type.get("pull_request", {}).get("parameters", {})
-        if profile in ("public-active", "public-companion"):
+        if profile in ("public-active", "public-companion", "private-app"):
             require("pull_request" in by_type or classic.get("required_pull_request_reviews") is not None,
                     "pull-requests", "Default branch must require pull requests")
             require(pr.get("required_review_thread_resolution") or classic.get("required_conversation_resolution", {}).get("enabled"),
@@ -231,14 +232,14 @@ def findings_for(snapshot, now, *, enforce_private_actions=False):
                 "force-push", "Default branch force pushes must be blocked")
         require("required_linear_history" in by_type or classic.get("required_linear_history", {}).get("enabled"),
                 "linear-history", "Linear history must be enforced")
-        if is_public_active or (profile == "private-app" and enforce_private_actions):
+        if profile in ("public-active", "private-app"):
             checks = by_type.get("required_status_checks", {}).get("parameters", {}).get("required_status_checks", [])
             checks = checks or classic.get("required_status_checks", {}).get("checks", [])
             require(bool(checks), "required-ci", "Require the repository's verified PR checks")
             strict = by_type.get("required_status_checks", {}).get("parameters", {}).get("strict_required_status_checks_policy")
             require(strict or classic.get("required_status_checks", {}).get("strict"),
                     "ci-up-to-date", "Require checks against an up-to-date base branch")
-            if is_public_active and repo_name in REQUIRED_CHECKS:
+            if repo_name in REQUIRED_CHECKS:
                 trusted = {check["context"] for check in checks
                            if check.get("integration_id", check.get("app_id")) == check_app_id(check["context"])}
                 missing = REQUIRED_CHECKS[repo_name] - trusted
@@ -438,8 +439,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--owner", default="jonathanperis")
     parser.add_argument("--json", action="store_true", help="Emit only sanitized findings as JSON")
-    parser.add_argument("--enforce-private-actions", action="store_true",
-                        help="Require CI status checks on private-app repos (use after Actions quota resets)")
     args = parser.parse_args()
     try:
         repositories = api("user/repos?affiliation=owner&per_page=100", paginate=True)
@@ -453,7 +452,7 @@ def main():
         return 2
     now = datetime.now(timezone.utc)
     report = [{"repo": snapshot["repo"], "archived": snapshot["archived"],
-               "findings": findings_for(snapshot, now, enforce_private_actions=args.enforce_private_actions)}
+               "findings": findings_for(snapshot, now)}
               for snapshot in snapshots]
     if args.json:
         print(json.dumps({"checked_at": now.isoformat(), "repositories": report}, indent=2))
