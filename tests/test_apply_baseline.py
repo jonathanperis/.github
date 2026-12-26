@@ -51,6 +51,29 @@ class ApplyBaselineTests(unittest.TestCase):
         self.assertEqual([("GET", "repos/jonathanperis/demo/rulesets"),
                           ("PUT", "repos/jonathanperis/demo/rulesets/42")], calls)
 
+    def test_ensure_pages_main_policy_and_private_app_enforce_actions(self):
+        calls = []
+
+        def fake_api(method, path, payload=None, *, dry_run=True):
+            calls.append((method, path, payload))
+            if path.endswith("/pages") and method == "GET":
+                return {"https_enforced": False, "build_type": "workflow", "source": {"branch": "main", "path": "/"}}
+            if path.endswith("/deployment-branch-policies") and method == "GET":
+                return {"branch_policies": [{"id": 9, "name": "dev", "type": "branch"}]}
+            return {}
+
+        ab.ensure_pages_main_policy("jonathanperis/book", dry_run=False, api=fake_api)
+        self.assertIn(("PUT", "repos/jonathanperis/book/pages",
+                       {"https_enforced": True, "build_type": "workflow", "source": {"branch": "main", "path": "/"}}), calls)
+        self.assertIn(("DELETE", "repos/jonathanperis/book/environments/github-pages/deployment-branch-policies/9", None), calls)
+        self.assertIn(("POST", "repos/jonathanperis/book/environments/github-pages/deployment-branch-policies",
+                       {"name": "main", "type": "branch"}), calls)
+
+        with self.assertRaises(ValueError):
+            ab.build_branch_ruleset("private-app", enforce_private_actions=True)
+        rs = ab.build_branch_ruleset("private-app", required_checks=ab.parse_checks(["checks"]), enforce_private_actions=True)
+        self.assertIn("required_status_checks", {r["type"] for r in rs["rules"]})
+
 
 if __name__ == "__main__":
     unittest.main()

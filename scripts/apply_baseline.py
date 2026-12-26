@@ -45,7 +45,7 @@ def build_tag_ruleset():
     }
 
 
-def build_branch_ruleset(profile, required_checks=None):
+def build_branch_ruleset(profile, required_checks=None, *, enforce_private_actions=False):
     rules = [
         {"type": "deletion"},
         {"type": "non_fast_forward"},
@@ -65,10 +65,10 @@ def build_branch_ruleset(profile, required_checks=None):
                 "allowed_merge_methods": ["rebase"],
             },
         })
-    if profile == "public-active":
+    if profile == "public-active" or (profile == "private-app" and enforce_private_actions):
         checks = required_checks or []
         if not checks:
-            raise ValueError("public-active profile requires explicit --check entries")
+            raise ValueError(f"{profile} profile requires explicit --check entries")
         rules.append({
             "type": "required_status_checks",
             "parameters": {
@@ -77,6 +77,7 @@ def build_branch_ruleset(profile, required_checks=None):
                 "required_status_checks": checks,
             },
         })
+    if profile == "public-active":
         rules.append({
             "type": "code_scanning",
             "parameters": {
@@ -173,6 +174,35 @@ def plan_operations(repo, profile, *, allowed_actions=None, required_checks=None
     return ops
 
 
+def ensure_pages_main_policy(repo, *, dry_run=True, api=gh_api):
+    base = f"repos/{repo}"
+    if dry_run:
+        api("GET", f"{base}/pages", dry_run=True)
+        api("PUT", f"{base}/pages", {"https_enforced": True, "build_type": "workflow"}, dry_run=True)
+        api("POST", f"{base}/environments/github-pages/deployment-branch-policies",
+            {"name": "main", "type": "branch"}, dry_run=True)
+        return
+    pages = api("GET", f"{base}/pages", dry_run=False)
+    if isinstance(pages, dict) and pages.get("https_enforced") is not True:
+        payload = {"https_enforced": True, "build_type": pages.get("build_type", "workflow")}
+        if pages.get("source"):
+            payload["source"] = pages["source"]
+        if pages.get("cname"):
+            payload["cname"] = pages["cname"]
+        api("PUT", f"{base}/pages", payload, dry_run=False)
+    policies_res = api("GET", f"{base}/environments/github-pages/deployment-branch-policies", dry_run=False)
+    policies = policies_res.get("branch_policies", []) if isinstance(policies_res, dict) else []
+    has_main = False
+    for pol in policies:
+        if pol.get("name") == "main" and pol.get("type") == "branch":
+            has_main = True
+        elif pol.get("id") is not None:
+            api("DELETE", f"{base}/environments/github-pages/deployment-branch-policies/{pol['id']}", dry_run=False)
+    if not has_main:
+        api("POST", f"{base}/environments/github-pages/deployment-branch-policies",
+            {"name": "main", "type": "branch"}, dry_run=False)
+
+
 def ensure_ruleset(repo, payload, *, dry_run=True, api=gh_api):
     base = f"repos/{repo}"
     if dry_run:
@@ -209,10 +239,16 @@ def main():
         private_quota_deferred=not args.enforce_private_actions,
     )
     tag_rs = build_tag_ruleset()
-    branch_rs = build_branch_ruleset(args.profile, required_checks=checks)
+    branch_rs = build_branch_ruleset(
+        args.profile,
+        required_checks=checks,
+        enforce_private_actions=args.enforce_private_actions,
+    )
 
     for method, path, payload in ops:
         gh_api(method, path, payload, dry_run=dry_run)
+    if args.has_pages:
+        ensure_pages_main_policy(args.repo, dry_run=dry_run)
     ensure_ruleset(args.repo, tag_rs, dry_run=dry_run)
     ensure_ruleset(args.repo, branch_rs, dry_run=dry_run)
 
