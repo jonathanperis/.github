@@ -54,6 +54,16 @@ def _is_license_filename(name):
     return "OFL" in upper or "LICENSE" in upper or "LICENCE" in upper
 
 
+def _is_root_license_filename(name):
+    upper = name.upper()
+    exact = ("LICENSE", "LICENCE", "COPYING", "UNLICENSE", "CONTENT-LICENSE")
+    prefixes = (
+        "LICENSE.", "LICENSE-", "LICENCE.", "LICENCE-",
+        "COPYING.", "COPYING-", "UNLICENSE.", "CONTENT-LICENSE.", "CONTENT-LICENSE-",
+    )
+    return upper in exact or upper.startswith(prefixes)
+
+
 def findings_for(snapshot):
     """Evaluate collected license compliance metadata for a single repository."""
     findings = []
@@ -80,6 +90,18 @@ def findings_for(snapshot):
 
     paths = None if snapshot.get("fork") else snapshot.get("paths")
     if paths is not None:
+        root_license_files = sorted(
+            p.replace("\\", "/")
+            for p in paths
+            if "/" not in p.replace("\\", "/") and _is_root_license_filename(p)
+        )
+        if len(root_license_files) > 1:
+            finding(
+                "fail",
+                "single-root-license",
+                f"Repository has multiple root license files ({len(root_license_files)}): {', '.join(root_license_files)}",
+            )
+
         by_dir = {}
         for rel in paths:
             norm = rel.replace("\\", "/")
@@ -124,7 +146,7 @@ def collect_local_repo(repo_dir):
             for fn in files:
                 paths.append(os.path.relpath(os.path.join(root, fn), repo_dir))
     top_names = {p.replace("\\", "/").split("/", 1)[0] for p in paths}
-    has_license = any(n.upper() in ("LICENSE", "LICENSE.MD", "LICENSE.TXT", "LICENSE-MIT", "LICENSE-APACHE") for n in top_names)
+    has_license = any(n.upper() in ("LICENSE", "LICENSE.MD", "LICENSE.TXT") for n in top_names)
     notices = ""
     notices_path = os.path.join(repo_dir, "THIRD_PARTY_NOTICES.md")
     if not os.path.isfile(notices_path):

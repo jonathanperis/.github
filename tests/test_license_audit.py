@@ -115,6 +115,29 @@ class LicenseAuditTests(unittest.TestCase):
         self.assertEqual(["repos/jonathanperis/languages/pages"], calls)
         self.assertEqual(["private-public-pages"], [f["control"] for f in lic_audit.findings_for(snap)])
 
+    def test_single_root_license_control(self):
+        base = {"repo": "jonathanperis/demo", "archived": False, "private": False, "fork": False, "has_root_license": True}
+        self.assertEqual([], lic_audit.findings_for({**base, "paths": ["LICENSE", "README.md"]}))
+        self.assertEqual(
+            [],
+            lic_audit.findings_for({
+                **base,
+                "paths": ["LICENSE", "vendor/pkg/LICENSE", "licenses/LLVM-LICENSE.TXT"],
+            }),
+        )
+        dual = lic_audit.findings_for({**base, "paths": ["LICENSE", "LICENSE-MIT", "LICENSE-APACHE"]})
+        self.assertEqual(["single-root-license"], [f["control"] for f in dual])
+        self.assertIn("LICENSE, LICENSE-APACHE, LICENSE-MIT", dual[0]["detail"])
+
+        split_content = lic_audit.findings_for({**base, "paths": ["LICENSE", "CONTENT-LICENSE.md"]})
+        self.assertEqual(["single-root-license"], [f["control"] for f in split_content])
+
+        split_assets = lic_audit.findings_for({**base, "private": True, "paths": ["LICENSE", "LICENSE-ASSETS"]})
+        self.assertEqual(["single-root-license"], [f["control"] for f in split_assets])
+
+        self.assertEqual([], lic_audit.findings_for({**base, "fork": True, "paths": ["LICENSE", "LICENSE-MIT"]}))
+        self.assertEqual([], lic_audit.findings_for({**base, "archived": True, "paths": ["LICENSE", "LICENSE-MIT"]}))
+
     def test_collect_local_repo_end_to_end(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "sample"
